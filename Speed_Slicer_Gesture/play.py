@@ -517,7 +517,8 @@ class Game:
         if run.mode in ("Endless Royal", "Time Trial", "Training"):
             label(status, 646, 32, 24)
             progress = run.slices % BONUS_INTERVAL
-            label(f"Eggplant   {progress}/{BONUS_INTERVAL}", 646, 54, 20, "#dfb7ff")
+            title = "Next bonus" if run.warning_until or run.bonus_live else "Eggplant"
+            label(f"{title}   {progress}/{BONUS_INTERVAL}", 646, 54, 20, "#dfb7ff")
         else:
             label(status, 646, 42, 25)
         self.button("Pause", (748, 19, 86, 46), lambda: self.go("pause"))
