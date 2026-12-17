@@ -260,7 +260,7 @@ class Run:
         self.combo = 0
         self.last_slice = None
 
-    def slice(self, start, end):
+    def slice(self, start, end, blade_radius=0):
         if self.reason or start == end:
             return []
         hits = []
@@ -268,10 +268,11 @@ class Run:
             # In the fruit's frame of reference both endpoints move.
             x, y = self.positions.get(fruit, (fruit.x, fruit.y))
             scale = fruit.radius / 100
+            padding = 0 if fruit.kind == "Bomb" else blade_radius
             contacts = (
                 hit_position((start[0]-x, start[1]-y),
                              (end[0]-fruit.x, end[1]-fruit.y),
-                             cx*scale, cy*scale, radius*scale)
+                             cx*scale, cy*scale, radius*scale + padding)
                 for cx, cy, radius in SHAPES[fruit.kind]
             )
             contact = min((t for t in contacts if t is not None), default=None)
