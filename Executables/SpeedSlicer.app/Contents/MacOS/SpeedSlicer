@@ -1,0 +1,18 @@
+#!/bin/sh
+game="$(dirname "$0")/../../../../Speed_Slicer_Gesture"
+if ! cd "$game"; then
+    /usr/bin/osascript -e 'display alert "Keep Executables beside Speed_Slicer_Gesture in the extracted repository."'
+    exit 1
+fi
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+for py in .venv/bin/python /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 python3.12 python3.13 python3.11 python3; do
+    if command -v "$py" >/dev/null && "$py" -c 'import sys;sys.exit(not (3,10)<=sys.version_info[:2]<=(3,13))' 2>/dev/null; then
+        if ! "$py" Speed_Slicer.py >"$HOME/Library/Logs/SpeedSlicer.log" 2>&1; then
+            /usr/bin/osascript -e 'display alert "Speed Slicer could not start. See ~/Library/Logs/SpeedSlicer.log."'
+            exit 1
+        fi
+        exit 0
+    fi
+done
+/usr/bin/osascript -e 'display alert "Install Python 3.12 for macOS to run Speed Slicer."'
+exit 1
