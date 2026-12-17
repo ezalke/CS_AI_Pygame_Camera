@@ -13,9 +13,21 @@ def closed_fist(hand):
     return all(distance(tip) < distance(tip - 2) for tip in (8, 12, 16, 20))
 
 
+def gesture(hands):
+    """Reject cropped hands before coordinates can clamp to the screen edge."""
+    if not hands:
+        return None, False
+    hand = hands[0]
+    if any(not (0 <= hand[i].x <= 1 and 0 <= hand[i].y <= 1)
+           for i in (5, 8, 9, 13, 17)):
+        return None, False
+    return (hand[8].x, hand[8].y), closed_fist(hand)
+
+
 class Tracker:
     def __init__(self):
         self.stop = Event()
+        self.preview_enabled = True
         self.sample = None
         self.error = None
         self.worker = Thread(target=self.capture, daemon=True)
@@ -51,27 +63,32 @@ class Tracker:
                     )
                 camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
                 camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                camera.set(cv2.CAP_PROP_FPS, 30)
+                camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 timestamp = 0
                 stroke = 0
+                previous_kind = None
                 while not self.stop.is_set():
                     ok, frame = camera.read()
                     if not ok:
                         raise OSError("Camera disconnected. Reconnect it and retry.")
                     now = time.monotonic()
+                    h, w = frame.shape[:2]
+                    if w > 480:
+                        frame = cv2.resize(frame, (480, round(h * 480 / w)))
                     rgb = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                     timestamp = max(timestamp + 1, int(now * 1000))
                     result = detector.detect_for_video(image, timestamp)
-                    point = None
-                    fist = False
-                    if result.hand_landmarks:
-                        fist = closed_fist(result.hand_landmarks[0])
-                        tip = result.hand_landmarks[0][8]
-                        point = (tip.x, tip.y)
-                    else:
-                        # Preserve gaps even when the renderer skips a frame.
+                    point, fist = gesture(result.hand_landmarks)
+                    kind = "lost" if point is None else "fist" if fist else "point"
+                    # Keep transitions even if the game skips a camera frame.
+                    if kind != previous_kind:
                         stroke += 1
-                    preview = cv2.resize(rgb, (320, 240)).tobytes()
+                        previous_kind = kind
+                    preview = None
+                    if self.preview_enabled:
+                        preview = cv2.resize(rgb, (320, 240)).tobytes()
                     self.sample = (now, stroke, point, preview, fist)
         except ImportError as error:
             print(error)

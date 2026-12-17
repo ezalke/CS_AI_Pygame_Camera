@@ -76,6 +76,8 @@ class Store:
             if "controls" not in columns:
                 self.db.execute("ALTER TABLE runs ADD COLUMN controls TEXT NOT NULL DEFAULT 'Legacy'")
             fields = {row[1] for row in self.db.execute("PRAGMA table_info(preferences)")}
+            if "volume" not in fields:
+                self.db.execute("ALTER TABLE preferences ADD COLUMN volume INTEGER NOT NULL DEFAULT 100")
             if "controls" not in fields:
                 self.db.execute(
                     "ALTER TABLE preferences ADD COLUMN controls TEXT NOT NULL DEFAULT 'Mouse'"
@@ -87,21 +89,23 @@ class Store:
 
     def preferences(self, name):
         row = self.db.execute(
-            "SELECT capacity, music, controls, reach, smoothing FROM preferences WHERE name = ?", (name,)
+            "SELECT capacity, music, controls, reach, smoothing, volume FROM preferences WHERE name = ?", (name,)
         ).fetchone()
-        return row or (CAPACITY, "Mute", "Mouse", "Standard", "Balanced")
+        return row or (CAPACITY, "Mute", "Mouse", "Standard", "Balanced", 100)
 
-    def set_preferences(self, name, capacity, music, controls, reach, smoothing):
+    def set_preferences(self, name, capacity, music, controls, reach, smoothing, volume=100):
+        if volume not in (0, 25, 50, 75, 100):
+            raise ValueError("Invalid volume")
         if capacity not in CAPACITIES or music not in TRACKS or controls not in ("Mouse", "Webcam"):
             raise ValueError("Invalid game settings")
         with self.db:
             self.db.execute(
                 """
-                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing) VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing, volume) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET capacity = excluded.capacity, music = excluded.music, controls = excluded.controls,
-                reach = excluded.reach, smoothing = excluded.smoothing
+                reach = excluded.reach, smoothing = excluded.smoothing, volume = excluded.volume
             """,
-                (name, capacity, music, controls, reach, smoothing),
+                (name, capacity, music, controls, reach, smoothing, volume),
             )
 
     def register(self, name, password):
@@ -196,6 +200,7 @@ class Run:
         self.next_spawn = 0.25
         self.last_slice = None
         self.reason = None
+        self.positions = {}
         self.lesson = 0
         if mode == "Tutorial":
             self.setup_lesson()
@@ -210,7 +215,11 @@ class Run:
             )
         ]
 
+    def remember_positions(self):
+        self.positions = {f: (f.x, f.y) for f in self.fruits}
+
     def release(self):
+        self.positions.clear()
         self.combo = 0
         self.last_slice = None
 
@@ -219,7 +228,12 @@ class Run:
             return []
         hits = []
         for fruit in self.fruits:
-            contact = hit_position(start, end, fruit.x, fruit.y, fruit.radius)
+            # In the fruit's frame of reference both endpoints move.
+            x, y = self.positions.get(fruit, (fruit.x, fruit.y))
+            contact = hit_position(
+                (start[0] - x, start[1] - y),
+                (end[0] - fruit.x, end[1] - fruit.y), 0, 0, fruit.radius
+            )
             if contact is not None:
                 hits.append((contact, fruit))
         effects = []
