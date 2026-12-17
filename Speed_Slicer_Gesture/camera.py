@@ -42,15 +42,19 @@ def gesture(hands):
     return (hand[8].x, hand[8].y), closed_fist(hand)
 
 
-def camera_indices():
+def camera_indices(selection=None):
+    if selection == "Auto":
+        return (1, 0) if sys.platform == "darwin" else (0, 1)
+    if selection is not None:
+        return (int(selection),)
     override = os.environ.get("SPEED_SLICER_CAMERA", "").strip()
     if override.isdecimal() and len(override) <= 3:
         return (int(override),)
     return (1, 0) if sys.platform == "darwin" else (0, 1)
 
 
-def open_camera(cv2, stop):
-    for index in camera_indices():
+def open_camera(cv2, stop, selection=None):
+    for index in camera_indices(selection):
         if stop.is_set():
             return None
         device = None
@@ -79,7 +83,8 @@ def open_camera(cv2, stop):
 
 
 class Tracker:
-    def __init__(self):
+    def __init__(self, selection=None):
+        self.selection = selection
         self.stop = Event()
         self.preview_enabled = True
         self.sample = None
@@ -110,7 +115,7 @@ class Tracker:
             with vision.HandLandmarker.create_from_options(options) as detector:
                 if self.stop.is_set():
                     return
-                camera = open_camera(cv2, self.stop)
+                camera = open_camera(cv2, self.stop, self.selection)
                 if camera is None:
                     return
                 timestamp = 0

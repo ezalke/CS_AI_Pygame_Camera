@@ -110,6 +110,16 @@ class Store:
                 if key not in fields:
                     self.db.execute(f"ALTER TABLE preferences ADD COLUMN {key} TEXT NOT NULL DEFAULT '{default}'")
 
+        self.db.execute("CREATE TABLE IF NOT EXISTS cameras (name TEXT PRIMARY KEY, device TEXT NOT NULL)")
+
+    def camera_choice(self, name):
+        row = self.db.execute("SELECT device FROM cameras WHERE name=?", (name,)).fetchone()
+        return row[0] if row else None
+
+    def save_camera(self, name, device):
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO cameras VALUES (?, ?)", (name, device))
+
     def preferences(self, name):
         row = self.db.execute(
             "SELECT capacity, music, controls, reach, smoothing, volume FROM preferences WHERE name = ?", (name,)

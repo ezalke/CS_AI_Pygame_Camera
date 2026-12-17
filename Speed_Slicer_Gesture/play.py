@@ -25,7 +25,7 @@ from game import (
     BONUS_INTERVAL,
     COMBO_WINDOW,
 )
-from camera import Tracker
+from camera import Tracker, camera_indices
 from fruit_fx import sprite, burst
 from sounds import NOTES, synthesise
 
@@ -66,6 +66,9 @@ def fruit(kind, x, y, r):
 
 
 class Game:
+    selected_camera = None
+    saved_camera = None
+
     def __init__(self):
         self.store = Store(ROOT / "scores.db")
         self.page = "auth"
@@ -112,7 +115,10 @@ class Game:
         if page == "settings":
             self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume, self.sfx]
         if page == "check":
-            self.camera = Tracker()
+            indices = camera_indices()
+            default = str(indices[0]) if len(indices) == 1 else "Auto"
+            self.selected_camera = self.saved_camera or default
+            self.camera = Tracker(self.selected_camera)
         if page == "board":
             self.rows = self.store.leaderboard(self.board_mode, self.category)
 
@@ -132,6 +138,7 @@ class Game:
                 return
             self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.store.preferences(name)
             self.sfx = self.store.sound_setting(name)
+            self.saved_camera = self.store.camera_choice(name)
         except sqlite3.Error:
             self.message = "Cannot open the local account. Check folder permissions."
             return
@@ -356,7 +363,7 @@ class Game:
         self.trail.append((self.run.elapsed, point))
 
     def camera_point(self, sample):
-        if not sample or time.monotonic() - sample[0] > 0.3 or sample[2] is None:
+        if self.camera.error or not sample or time.monotonic() - sample[0] > 0.3 or sample[2] is None:
             return None
         return self.map_tip(sample[2])
 
@@ -377,13 +384,25 @@ class Game:
         state = "Hand lost" if sample[2] is None else "Fist" if sample[4] else "Pointing"
         return f"{state}   /   Frame age {round(age*1000)} ms"
 
+    def switch_camera(self, choice):
+        self.camera.close()
+        self.selected_camera = choice
+        self.message = ""
+        self.buttons.clear()
+        self.camera = Tracker(choice)
+
     def check(self):
-        label("Check your aim", 480, 42, 48)
+        label("Check your aim", 70, 32, 39, INK, "midleft")
+        label("Camera", 70, 79, 26, MUTED, "midleft")
+        for i, choice in enumerate(("Auto", "0", "1", "2", "3", "4", "5")):
+            self.button(choice, (168 + i * 104, 59, 98, 40),
+                        lambda value=choice: self.switch_camera(value),
+                        self.selected_camera == choice)
         sample = self.camera.sample
-        label(self.tracking_status(sample), 480, 82, 23, MUTED)
+        label(self.tracking_status(sample), 890, 32, 23, MUTED, "midright")
         point = self.camera_point(sample)
         box((70, 112, 336, 256))
-        if sample:
+        if sample and not self.camera.error:
             canvas.blit(pg.image.frombytes(sample[3], (320, 240), "RGB"), (78, 120))
             if point:
                 x, y = sample[2]
@@ -415,7 +434,7 @@ class Game:
         )
         self.button("Back", (70, 436, 142, 48), self.back)
         self.button("Use mouse", (224, 436, 214, 48), self.use_mouse)
-        self.button("Retry", (450, 436, 136, 48), self.resume)
+        self.button("Retry", (450, 436, 136, 48), lambda: self.switch_camera(self.selected_camera))
         self.button("Start", (598, 436, 292, 48), self.begin_tracking, True, bool(point and not sample[4]))
 
     def use_mouse(self):
@@ -426,6 +445,12 @@ class Game:
     def begin_tracking(self):
         sample = self.camera.sample
         if self.camera_point(sample) and not sample[4]:
+            if self.selected_camera != self.saved_camera:
+                try:
+                    self.store.save_camera(self.user, self.selected_camera)
+                    self.saved_camera = self.selected_camera
+                except sqlite3.Error:
+                    self.message = "Camera preference could not be saved. Continuing for this session."
             self.camera.preview_enabled = False
             self.record_control("Webcam")
             self.gesture_pause = False
