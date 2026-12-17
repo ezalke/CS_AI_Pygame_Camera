@@ -3,6 +3,8 @@
 from collections import deque
 from pathlib import Path
 from threading import Thread, Event
+import os
+import sys
 import time
 
 
@@ -40,6 +42,42 @@ def gesture(hands):
     return (hand[8].x, hand[8].y), closed_fist(hand)
 
 
+def camera_indices():
+    override = os.environ.get("SPEED_SLICER_CAMERA", "").strip()
+    if override.isdecimal() and len(override) <= 3:
+        return (int(override),)
+    return (1, 0) if sys.platform == "darwin" else (0, 1)
+
+
+def open_camera(cv2, stop):
+    for index in camera_indices():
+        if stop.is_set():
+            return None
+        device = None
+        ready = False
+        try:
+            device = cv2.VideoCapture(index)
+            if not device.isOpened():
+                continue
+            device.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            device.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+            device.set(cv2.CAP_PROP_FPS, 30)
+            device.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            for _ in range(3):
+                if stop.is_set():
+                    return None
+                ok, frame = device.read()
+                if ok and frame is not None and frame.size:
+                    ready = True
+                    return device
+        except cv2.error as error:
+            print(error)
+        finally:
+            if device is not None and not ready:
+                device.release()
+    raise OSError("Camera unavailable. Check permissions and close other camera apps.")
+
+
 class Tracker:
     def __init__(self):
         self.stop = Event()
@@ -72,15 +110,9 @@ class Tracker:
             with vision.HandLandmarker.create_from_options(options) as detector:
                 if self.stop.is_set():
                     return
-                camera = cv2.VideoCapture(1)
-                if not camera.isOpened():
-                    raise OSError(
-                        "Camera unavailable. Check permissions and close other camera apps."
-                    )
-                camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                camera.set(cv2.CAP_PROP_FPS, 30)
-                camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                camera = open_camera(cv2, self.stop)
+                if camera is None:
+                    return
                 timestamp = 0
                 stroke = 0
                 previous_kind = None
@@ -115,11 +147,8 @@ class Tracker:
             print(error)
             self.error = "Install the camera packages from requirements.txt and restart."
         except OSError as error:
-            self.error = (
-                str(error)
-                if camera is not None
-                else "Check the bundled hand model and camera packages."
-            )
+            self.error = ("Check the bundled hand model." if isinstance(error, FileNotFoundError)
+                          else str(error))
         except Exception as error:
             print(error)
             self.error = "Tracking failed. Check the model file and camera permissions."
