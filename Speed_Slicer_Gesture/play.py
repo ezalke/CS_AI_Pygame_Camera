@@ -399,6 +399,7 @@ class Game:
     def begin_tracking(self):
         sample = self.camera.sample
         if self.camera_point(sample) and not sample[4]:
+            self.camera.preview_enabled = False
             self.record_control("Webcam")
             self.gesture_pause = False
             self.hold_time = 0

@@ -27,6 +27,7 @@ def gesture(hands):
 class Tracker:
     def __init__(self):
         self.stop = Event()
+        self.preview_enabled = True
         self.sample = None
         self.error = None
         self.worker = Thread(target=self.capture, daemon=True)
@@ -62,6 +63,8 @@ class Tracker:
                     )
                 camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
                 camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                camera.set(cv2.CAP_PROP_FPS, 30)
+                camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 timestamp = 0
                 stroke = 0
                 previous_kind = None
@@ -70,6 +73,9 @@ class Tracker:
                     if not ok:
                         raise OSError("Camera disconnected. Reconnect it and retry.")
                     now = time.monotonic()
+                    h, w = frame.shape[:2]
+                    if w > 480:
+                        frame = cv2.resize(frame, (480, round(h * 480 / w)))
                     rgb = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                     timestamp = max(timestamp + 1, int(now * 1000))
@@ -80,7 +86,9 @@ class Tracker:
                     if kind != previous_kind:
                         stroke += 1
                         previous_kind = kind
-                    preview = cv2.resize(rgb, (320, 240)).tobytes()
+                    preview = None
+                    if self.preview_enabled:
+                        preview = cv2.resize(rgb, (320, 240)).tobytes()
                     self.sample = (now, stroke, point, preview, fist)
         except ImportError as error:
             print(error)
