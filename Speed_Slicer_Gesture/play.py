@@ -21,9 +21,11 @@ from game import (
     INK,
     MUTED,
     TRIAL_SECONDS,
+    WARNING_SECONDS,
     COMBO_WINDOW,
 )
 from camera import Tracker
+from fruit_fx import sprite, burst
 
 ROOT = Path(__file__).resolve().parent
 PINK = "#ff8298"
@@ -49,27 +51,15 @@ def box(rect, color=PANEL, radius=12, width=0):
 def fruit(kind, x, y, r):
     x, y = round(x), round(y)
 
-    def dot(color, dx, dy, radius):
-        pg.draw.circle(canvas, color, (x + round(dx * r), y + round(dy * r)), round(radius * r))
-
-    dot("#071020", 0, 0.14, 1.04)
     if kind == "Bomb":
-        dot("#354361", 0, 0, 1)
-        dot("#101727", 0, 0, 0.86)
+        pg.draw.circle(canvas,"#354361",(x,y),r)
+        pg.draw.circle(canvas,"#101727",(x,y),round(.86*r))
         label("!", x, y, r * 2, PINK)
         return
-    dot({"Apple": "#be3558", "Kiwi": "#668336", "Mango": "#df772c"}[kind], 0, 0, 1)
-    dot(TYPES[kind], 0, -0.08, 0.9)
-    if kind == "Kiwi":
-        dot("#f6fcb9", 0, -0.08, 0.28)
-        for i in range(10):
-            dot(BG, 0.49 * math.cos(i * 0.628), -0.08 + 0.49 * math.sin(i * 0.628), 0.055)
-    else:
-        pg.draw.line(
-            canvas, "#9c713e", (x, y - r * 0.74), (x + r * 0.2, y - r * 1.25), max(3, r // 9)
-        )
-        dot("#5bd99d", 0.4, -1.04, 0.24)
-        dot("#fff0cc", -0.4, -0.45, 0.16)
+    if kind == "Eggplant":
+        pg.draw.circle(canvas, GOLD, (x,y), round(r*1.6), 2)
+    img = sprite(kind,r)
+    canvas.blit(img,img.get_rect(center=(x,y)))
 
 
 class Game:
@@ -473,21 +463,14 @@ class Game:
         run = self.run
         for item in run.fruits:
             fruit(item.kind, item.x, item.y, item.radius)
-        self.effects = [effect for effect in self.effects if run.elapsed - effect[0] < 0.45]
+        self.effects = [effect for effect in self.effects if run.elapsed - effect[0] < 0.55]
         for start, item, score in self.effects:
             age = run.elapsed - start
-            for i in range(8):
-                distance = 22 + age * 86
-                pg.draw.circle(
-                    canvas,
-                    TYPES[item.kind],
-                    (
-                        round(item.x + distance * math.cos(i * 0.785)),
-                        round(item.y + distance * math.sin(i * 0.785) + age * age * 130),
-                    ),
-                    max(1, round(6 - age * 12)),
-                )
-            label(f"+{score}", item.x, item.y - 80 * age, 34, GOLD)
+            burst(canvas, item, age)
+            text = f"+{score}"
+            if item.kind == "Eggplant":
+                text += "   COMBO x10!"
+            label(text, max(135,min(825,item.x)), max(96,item.y-42-80*age), 34, GOLD)
         self.trail = [(t, p) for t, p in self.trail if run.elapsed - t < 0.15]
         for (t, a), (_, b) in zip(self.trail, self.trail[1:]):
             pg.draw.line(canvas, ACCENT, a, b, max(1, round(9 - 52 * (run.elapsed - t))))
@@ -512,6 +495,13 @@ class Game:
         label(status, 646, 42, 25)
         self.button("Pause", (748, 19, 86, 46), lambda: self.go("pause"))
         self.button("Settings", (837, 19, 103, 46), lambda: self.go("settings"))
+        if run.warning_until is not None:
+            box((286,82,388,73), "#432477", 16)
+            fruit("Eggplant", 324, 119, 19)
+            label("EGGPLANT INCOMING!", 506, 106, 29, GOLD)
+            label("Score x1.5    /    Combo x10", 506, 132, 23)
+            width = round(330 * (run.warning_until-run.elapsed) / WARNING_SECONDS)
+            pg.draw.line(canvas, GOLD, (315,151),(315+width,151),3)
         if run.mode == "Tutorial":
             tips = [
                 (
