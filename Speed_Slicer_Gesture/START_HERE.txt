@@ -1,0 +1,28 @@
+SPEED SLICER • Mac
+
+Extract the folder and open Speed_Slicer.py in VS Code. Run Python File.
+Or open Terminal in this folder and run
+python3 Speed_Slicer.py
+
+Use the same Python 3.13 installation that ran the previous Mac build.
+The launcher installs packages into a local .venv on first use.
+To keep existing accounts, close the old game and copy its scores.db into this
+folder before the first launch. Keep the original as a backup.
+
+Choose Settings > Webcam > Save, then Tutorial. Allow camera access.
+Point your index finger at the camera and click Start once the dot appears.
+Move across the fruit. Use a higher sensitivity for smaller hand movements.
+Balanced and Steady smooth small movements. Fast swipes bypass smoothing.
+
+Hold a fist for just over half a second to pause. Losing tracking for two
+seconds also pauses play. Keep your hand open for one second to resume.
+Gesture pause keeps the camera active. Esc pauses and releases it.
+The default camera runs locally using Google's MediaPipe Hand Landmarker.
+
+Endless Royal ends after five misses or a bomb. Time Trial lasts 60 seconds.
+Both adapt the spawn rate to hits and misses. Training has steady pacing.
+Strategy is an optional unranked challenge. Merge three matching fruit with
+1, 2 or 3 or click their counter. Filling storage ends this mode.
+
+Leaderboards show Mouse, Webcam, Mixed (changed controls during a run)
+and Legacy (earlier versions with unknown input and different rules).

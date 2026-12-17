@@ -1,0 +1,21 @@
+Speed Slicer • Design decision to revisit in the NEA
+
+The original version ended an Endless Royal run when storage filled.
+Merging freed slots, but it required a mouse click or a number key.
+A webcam player could have to stop gesturing to reach for the keyboard.
+
+The revised design keeps the original challenge in Strategy. Endless Royal
+tests slicing and avoidance, with a fist gesture to pause and a pause when
+tracking is lost. The design aim is fewer interruptions during webcam play.
+
+Evidence to collect
+Try both modes with the same camera setup. Alternate which mode goes first.
+Record how often players reach for the keyboard or mouse during play, why
+each run ends, and whether players find the merging decision worth the
+interruption. Compare equal periods of play. Ask which mode they prefer and why.
+Test deliberate pauses, accidental pauses, fast swipes and hand re-entry.
+Record actual results, including failures. These are proposed tests, not
+stakeholder findings. Keep both builds and screenshots of your iterations.
+
+Explain what MediaPipe supplies, what the game does with those coordinates,
+which changes you implemented yourself and where AI helped.
