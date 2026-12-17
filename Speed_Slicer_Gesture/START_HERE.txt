@@ -1,11 +1,25 @@
-SPEED SLICER • Mac
+SPEED SLICER • Windows and macOS
 
-Extract the folder and open Speed_Slicer.py in VS Code. Run Python File.
-Or open Terminal in this folder and run
-python3 Speed_Slicer.py
+Extract the entire ZIP first. Use 64-bit Python 3.12 on Windows or your
+existing compatible Python on Mac. Open a terminal in Speed_Slicer_Gesture.
 
-Use the same Python 3.13 installation that ran the previous Mac build.
-The launcher installs packages into a local .venv on first use.
+Windows PowerShell
+    py -3.12 Speed_Slicer.py
+    If you use Python 3.12 on PATH you can also run python Speed_Slicer.py
+
+Mac Terminal
+    python3 Speed_Slicer.py
+
+Or open Speed_Slicer.py in VS Code and choose Run Python File.
+First launch needs internet to install dependencies. Each computer creates
+its own .venv. Leave that folder behind when moving between computers.
+The game uses camera 0 first on Windows and 1 first on Mac. If that fails,
+it tries the other index. To force a specific device before launching, use
+    $env:SPEED_SLICER_CAMERA = "1"       (Windows PowerShell)
+    export SPEED_SLICER_CAMERA=0         (Mac Terminal)
+Close the terminal to clear the override. Allow camera access for desktop
+apps and close other apps using the webcam if tracking cannot start.
+
 To keep existing accounts, close the old game and copy its scores.db into this
 folder before the first launch. Keep the original as a backup.
 
