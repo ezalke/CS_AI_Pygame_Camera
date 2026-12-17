@@ -34,6 +34,7 @@ PINK = "#ff8298"
 GOLD = "#ffd273"
 SIZE = WIDTH, HEIGHT
 FRUIT = tuple(TYPES)
+TIP_RADIUS = 9
 
 
 @lru_cache(None)
@@ -340,11 +341,12 @@ class Game:
 
     def swipe(self, point):
         if self.previous is not None:
-            if self.camera and math.dist(self.previous, point) < 4:
+            if self.camera and math.dist(self.previous, point) < 2:
                 self.run.remember_positions()
                 return
             warning = self.run.warning_until
-            for item, score in self.run.slice(self.previous, point):
+            radius = TIP_RADIUS if self.camera else 0
+            for item, score in self.run.slice(self.previous, point, radius):
                 self.effects.append((self.run.elapsed, item, score))
                 self.cue(item.kind)
             if warning is None and self.run.warning_until is not None:
@@ -356,16 +358,29 @@ class Game:
     def camera_point(self, sample):
         if not sample or time.monotonic() - sample[0] > 0.3 or sample[2] is None:
             return None
-        x, y = sample[2]
+        return self.map_tip(sample[2])
+
+    def map_tip(self, tip):
+        x, y = tip
         margin = {"Low": 0, "Standard": 0.1, "High": 0.22}[self.reach]
         def map_axis(value, size):
             fraction = (value - margin) / (1 - 2 * margin)
             return round(max(0, min(1, fraction)) * (size - 1))
         return map_axis(x, WIDTH), map_axis(y, HEIGHT)
 
+    def tracking_status(self, sample):
+        if not sample:
+            return "Waiting for camera"
+        age = max(0, time.monotonic() - sample[0])
+        if age > .3:
+            return "Camera delayed"
+        state = "Hand lost" if sample[2] is None else "Fist" if sample[4] else "Pointing"
+        return f"{state}   /   Frame age {round(age*1000)} ms"
+
     def check(self):
-        label("Check your aim", 480, 57, 48)
+        label("Check your aim", 480, 42, 48)
         sample = self.camera.sample
+        label(self.tracking_status(sample), 480, 82, 23, MUTED)
         point = self.camera_point(sample)
         box((70, 112, 336, 256))
         if sample:
@@ -421,6 +436,28 @@ class Game:
             self.buttons.clear()
             self.last_sample = None
 
+    def track_path(self, sample, point):
+        timestamp, stroke = sample[:2]
+        if (self.last_sample is None or self.stroke != stroke
+                or timestamp - self.last_sample > 0.25):
+            self.end_stroke()
+        elif len(sample) > 5:
+            # Replay only fresh, unseen turns from this continuous stroke.
+            for frame_time, tip in sample[5]:
+                if self.last_sample < frame_time < timestamp and timestamp-frame_time <= .10:
+                    self.follow_tip(self.map_tip(tip))
+        self.stroke, self.last_sample = stroke, timestamp
+        self.follow_tip(point)
+
+    def follow_tip(self, point):
+        if self.previous is not None:
+            # Filter small shakes but let a fast swipe reach its target immediately.
+            distance = math.dist(self.previous, point)
+            base = {"Off": 1, "Balanced": .72, "Steady": .5}[self.smoothing]
+            weight = base + (1-base) * min(1, distance / 30)
+            point = tuple(round(a + weight*(b-a)) for a,b in zip(self.previous, point))
+        self.swipe(point)
+
     def update(self, dt):
         if self.page != "play":
             return
@@ -452,17 +489,7 @@ class Game:
                     self.gesture_pause = True
                     return
             elif sample[0] != self.last_sample:
-                if (self.last_sample is None or self.stroke != sample[1]
-                        or sample[0] - self.last_sample > 0.25):
-                    self.end_stroke()
-                self.stroke = sample[1]
-                self.last_sample = sample[0]
-                if self.previous is not None:
-                    weight = {"Off": 1, "Balanced": 0.68, "Steady": 0.45}[self.smoothing]
-                    if math.dist(self.previous, point) > 70:
-                        weight = 1
-                    point = tuple(round(a + weight * (b - a)) for a, b in zip(self.previous, point))
-                self.swipe(point)
+                self.track_path(sample, point)
         self.run.advance(dt)
         if self.run.reason:
             self.finish()
@@ -497,7 +524,7 @@ class Game:
         for (t, a), (_, b) in zip(self.trail, self.trail[1:]):
             pg.draw.line(canvas, ACCENT, a, b, max(1, round(9 - 52 * (run.elapsed - t))))
         if self.previous:
-            pg.draw.circle(canvas, INK, self.previous, 9, 3)
+            pg.draw.circle(canvas, INK, self.previous, TIP_RADIUS, 3)
         box((14, 12, 932, 60))
         label(run.mode, 35, 42, 29, INK, "midleft")
         label(f"Score   {run.score}", 304, 42, 28, ACCENT)
@@ -547,7 +574,9 @@ class Game:
             return
         if self.camera and self.previous is None:
             hint = "Keep your fist closed to pause" if self.hold_kind == "fist" else "Show your hand to continue"
-            label(hint, 480, 155, 24, GOLD)
+            if self.hold_kind == "lost" and self.camera.sample and time.monotonic() - self.camera.sample[0] > .3:
+                hint = "Camera delayed"
+            label(hint, 480, 172, 24, GOLD)
         if run.mode != "Strategy":
             return
         label("Press 1, 2 or 3 to merge three matching fruit", 480, 459, 21, MUTED)

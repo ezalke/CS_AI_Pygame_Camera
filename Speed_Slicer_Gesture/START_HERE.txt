@@ -39,3 +39,11 @@ Eight regular fruit each have their own sound. Strategy keeps its three merge ty
 
 Music can stay muted while fruit sounds play. Settings > Sound effects
 switches pops and chimes on or off. Volume controls both effects and music.
+
+Webcam check
+Try slow circles and quick changes of direction in Check your aim. Pointing
+should stay visible with your other fingers curled. Frame age measures time
+since OpenCV returned the frame, including hand detection, not total input lag.
+Camera delayed means the latest frame is over 300 ms old. Hand lost means
+there is a fresh frame but no usable index fingertip. A new stroke starts
+after a tracking gap so returning to view won't slice across the screen.

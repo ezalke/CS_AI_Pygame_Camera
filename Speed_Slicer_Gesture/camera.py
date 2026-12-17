@@ -1,5 +1,6 @@
 """Local fingertip tracking. Keep camera access and inference off the game loop."""
 
+from collections import deque
 from pathlib import Path
 from threading import Thread, Event
 import time
@@ -10,16 +11,31 @@ def closed_fist(hand):
     def distance(index):
         return (hand[index].x - hand[0].x)**2 + (hand[index].y - hand[0].y)**2
 
+    # A straight index pointing towards the lens can look folded in 2D.
+    # Compare its two segments in 3D before interpreting a closed hand.
+    def segment(a, b):
+        return tuple(getattr(hand[b], axis, 0) - getattr(hand[a], axis, 0)
+                     for axis in ("x", "y", "z"))
+
+    upper, lower = segment(5, 6), segment(6, 8)
+    dot = sum(a*b for a, b in zip(upper, lower))
+    lengths_squared = sum(a*a for a in upper) * sum(b*b for b in lower)
+    if dot > 0 and dot*dot > 0.5 * lengths_squared:
+        return False
+
     return all(distance(tip) < distance(tip - 2) for tip in (8, 12, 16, 20))
 
 
 def gesture(hands):
-    """Reject cropped hands before coordinates can clamp to the screen edge."""
+    """Allow a clipped outer palm while keeping the fingertip in view."""
     if not hands:
         return None, False
     hand = hands[0]
-    if any(not (0 <= hand[i].x <= 1 and 0 <= hand[i].y <= 1)
-           for i in (5, 8, 9, 13, 17)):
+    def visible(i):
+        return 0 <= hand[i].x <= 1 and 0 <= hand[i].y <= 1
+
+    # The other fingers can leave view even when the index is fully visible.
+    if not visible(8) or not (visible(5) or visible(6)):
         return None, False
     return (hand[8].x, hand[8].y), closed_fist(hand)
 
@@ -68,6 +84,7 @@ class Tracker:
                 timestamp = 0
                 stroke = 0
                 previous_kind = None
+                path = deque(maxlen=4)
                 while not self.stop.is_set():
                     ok, frame = camera.read()
                     if not ok:
@@ -86,10 +103,14 @@ class Tracker:
                     if kind != previous_kind:
                         stroke += 1
                         previous_kind = kind
+                        path.clear()
+                    if kind == "point" and not self.preview_enabled:
+                        # Keep turns between render frames, never camera images.
+                        path.append((now, point))
                     preview = None
                     if self.preview_enabled:
                         preview = cv2.resize(rgb, (320, 240)).tobytes()
-                    self.sample = (now, stroke, point, preview, fist)
+                    self.sample = (now, stroke, point, preview, fist, tuple(path))
         except ImportError as error:
             print(error)
             self.error = "Install the camera packages from requirements.txt and restart."
