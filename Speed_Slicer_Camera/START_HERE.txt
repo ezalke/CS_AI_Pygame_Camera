@@ -1,0 +1,30 @@
+SPEED SLICER
+Extract the whole folder. Use Python 3.12 (64-bit) and open a terminal in
+the folder containing Speed_Slicer.py.
+
+Windows
+  py -3.12 -m venv .venv
+  .venv\Scripts\python.exe -m pip install -r requirements.txt
+  .venv\Scripts\python.exe Speed_Slicer.py
+
+macOS (Apple silicon)
+  python3.12 -m venv .venv
+  .venv/bin/python -m pip install -r requirements.txt
+  .venv/bin/python Speed_Slicer.py
+
+Repeat only the final command to play again. Mouse-only play needs just pygame.
+To bring over accounts and scores, close the previous game and copy its scores.db
+into this folder before the first launch. Keep the original as your backup.
+
+Create a player or log in. Choose Settings > Webcam > Save, then Tutorial.
+Allow camera access. Keep one hand visible and move your index finger.
+The left preview is mirrored. The dot on the right shows your game position.
+Click Start with your mouse. Swipe through fruit without clicking.
+Use mouse selects mouse control for this run. Settings saves your preference.
+Esc pauses and releases the camera. Press 1, 2 or 3 or click a fruit counter
+to merge three matching fruit. Each merge frees two slots.
+If the camera is busy, close other camera apps and click Retry.
+Video is processed locally in memory. The game uses the default camera.
+
+Bundled Google MediaPipe Hand Landmarker model
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
