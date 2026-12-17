@@ -76,6 +76,8 @@ class Store:
             if "controls" not in columns:
                 self.db.execute("ALTER TABLE runs ADD COLUMN controls TEXT NOT NULL DEFAULT 'Legacy'")
             fields = {row[1] for row in self.db.execute("PRAGMA table_info(preferences)")}
+            if "volume" not in fields:
+                self.db.execute("ALTER TABLE preferences ADD COLUMN volume INTEGER NOT NULL DEFAULT 100")
             if "controls" not in fields:
                 self.db.execute(
                     "ALTER TABLE preferences ADD COLUMN controls TEXT NOT NULL DEFAULT 'Mouse'"
@@ -87,21 +89,23 @@ class Store:
 
     def preferences(self, name):
         row = self.db.execute(
-            "SELECT capacity, music, controls, reach, smoothing FROM preferences WHERE name = ?", (name,)
+            "SELECT capacity, music, controls, reach, smoothing, volume FROM preferences WHERE name = ?", (name,)
         ).fetchone()
-        return row or (CAPACITY, "Mute", "Mouse", "Standard", "Balanced")
+        return row or (CAPACITY, "Mute", "Mouse", "Standard", "Balanced", 100)
 
-    def set_preferences(self, name, capacity, music, controls, reach, smoothing):
+    def set_preferences(self, name, capacity, music, controls, reach, smoothing, volume=100):
+        if volume not in (0, 25, 50, 75, 100):
+            raise ValueError("Invalid volume")
         if capacity not in CAPACITIES or music not in TRACKS or controls not in ("Mouse", "Webcam"):
             raise ValueError("Invalid game settings")
         with self.db:
             self.db.execute(
                 """
-                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing) VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing, volume) VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET capacity = excluded.capacity, music = excluded.music, controls = excluded.controls,
-                reach = excluded.reach, smoothing = excluded.smoothing
+                reach = excluded.reach, smoothing = excluded.smoothing, volume = excluded.volume
             """,
-                (name, capacity, music, controls, reach, smoothing),
+                (name, capacity, music, controls, reach, smoothing, volume),
             )
 
     def register(self, name, password):

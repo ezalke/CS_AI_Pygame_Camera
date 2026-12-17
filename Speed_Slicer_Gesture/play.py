@@ -115,7 +115,7 @@ class Game:
             self.category = self.controls
             self.best = [self.store.best(self.user, mode, self.controls) for mode in MODES[:2]]
         if page == "settings":
-            self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing]
+            self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume]
         if page == "check":
             self.camera = Tracker()
         if page == "board":
@@ -135,7 +135,7 @@ class Game:
             if issue:
                 self.message = issue.splitlines()[0]
                 return
-            self.capacity, self.music, self.controls, self.reach, self.smoothing = self.store.preferences(name)
+            self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.store.preferences(name)
         except sqlite3.Error:
             self.message = "Cannot open the local account. Check folder permissions."
             return
@@ -152,6 +152,7 @@ class Game:
                 if not pg.mixer.get_init():
                     pg.mixer.init()
                 pg.mixer.music.load(str(ROOT / "music" / TRACKS[self.music]))
+                pg.mixer.music.set_volume(self.volume / 100)
                 pg.mixer.music.play(-1)
         except (pg.error, OSError):
             self.message = "Audio unavailable. Check your sound output and music folder."
@@ -277,14 +278,15 @@ class Game:
             ("Smoothing", 4, ("Off", "Balanced", "Steady")),
             ("Strategy slots", 0, CAPACITIES),
             ("Music", 1, tuple(TRACKS)),
+            ("Volume", 5, (0, 25, 50, 75, 100)),
         ]
         for i, (title, index, values) in enumerate(rows):
-            y = 78 + i * 62
+            y = 70 + i * 52
             label(title, 72, y + 22, 28, INK, "midleft")
             w = 620 // len(values)
             for j, value in enumerate(values):
                 self.button(
-                    value,
+                    f"{value}%" if index == 5 else value,
                     (266 + j * w, y, w - 7, 46),
                     lambda k=index, v=value: self.draft.__setitem__(k, v),
                     self.draft[index] == value,
@@ -299,7 +301,7 @@ class Game:
         except sqlite3.Error:
             self.message = "Could not save settings. Please retry."
             return
-        self.capacity, self.music, self.controls, self.reach, self.smoothing = self.draft
+        self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.draft
         self.mouse_override = False
         self.back()
         self.audio()
