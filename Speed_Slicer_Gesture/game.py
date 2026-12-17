@@ -22,6 +22,22 @@ COMBO_WINDOW = 1.0
 TRIAL_SECONDS = 60
 MODES = ("Endless Royal", "Time Trial", "Training", "Tutorial")
 TYPES = {"Apple": "#fb7185", "Mango": "#fbbf24", "Kiwi": "#a3e635"}
+# Silhouettes are unions of discs in hundredths of the nominal radius.
+# Both the renderer and swept collision test use these same outlines.
+SHAPES = {
+    "Apple": ((-38,-29,63),(38,-29,63),(-28,18,65),(28,18,65),
+              (-23,45,50),(23,45,50),(0,0,72)),
+    "Mango": ((-14,-39,74),(-12,-18,84),(0,6,84),(18,29,77),
+              (36,48,64),(58,62,48),(78,64,33),(96,63,19)),
+    "Kiwi": ((0,-21,82),(0,21,82),(0,0,84)),
+    "Strawberry": ((-32,-24,62),(32,-24,62),(0,-18,79),
+                   (0,6,76),(0,31,63),(0,58,46),(0,80,30)),
+    "Eggplant": ((-37,53,73),(-19,41,73),(5,24,64),(23,1,55),
+                 (34,-24,47),(38,-52,41),(38,-73,36)),
+    "Bomb": ((0,0,100),),
+}
+REGULAR = (*TYPES, "Strawberry")
+WARNING_SECONDS = 2.0
 BG, PANEL, INK, MUTED, ACCENT = "#0b1423", "#18283c", "#f5f8ff", "#bacbe2", "#71f0cf"
 
 
@@ -76,6 +92,8 @@ class Store:
             if "controls" not in columns:
                 self.db.execute("ALTER TABLE runs ADD COLUMN controls TEXT NOT NULL DEFAULT 'Legacy'")
             fields = {row[1] for row in self.db.execute("PRAGMA table_info(preferences)")}
+            if "sfx" not in fields:
+                self.db.execute("ALTER TABLE preferences ADD COLUMN sfx TEXT NOT NULL DEFAULT 'On'")
             if "volume" not in fields:
                 self.db.execute("ALTER TABLE preferences ADD COLUMN volume INTEGER NOT NULL DEFAULT 100")
             if "controls" not in fields:
@@ -93,7 +111,13 @@ class Store:
         ).fetchone()
         return row or (CAPACITY, "Mute", "Mouse", "Standard", "Balanced", 100)
 
-    def set_preferences(self, name, capacity, music, controls, reach, smoothing, volume=100):
+    def sound_setting(self, name):
+        row = self.db.execute("SELECT sfx FROM preferences WHERE name = ?", (name,)).fetchone()
+        return row[0] if row else "On"
+
+    def set_preferences(self, name, capacity, music, controls, reach, smoothing, volume=100, sfx="On"):
+        if sfx not in ("On", "Off"):
+            raise ValueError("Invalid sound setting")
         if volume not in (0, 25, 50, 75, 100):
             raise ValueError("Invalid volume")
         if capacity not in CAPACITIES or music not in TRACKS or controls not in ("Mouse", "Webcam"):
@@ -101,11 +125,11 @@ class Store:
         with self.db:
             self.db.execute(
                 """
-                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing, volume) VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing, volume, sfx) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET capacity = excluded.capacity, music = excluded.music, controls = excluded.controls,
-                reach = excluded.reach, smoothing = excluded.smoothing, volume = excluded.volume
+                reach = excluded.reach, smoothing = excluded.smoothing, volume = excluded.volume, sfx = excluded.sfx
             """,
-                (name, capacity, music, controls, reach, smoothing, volume),
+                (name, capacity, music, controls, reach, smoothing, volume, sfx),
             )
 
     def register(self, name, password):
@@ -201,6 +225,10 @@ class Run:
         self.last_slice = None
         self.reason = None
         self.positions = {}
+        self.next_bonus = 50
+        self.warning_until = None
+        self.bonus_live = False
+        self.boost_until = 0
         self.lesson = 0
         if mode == "Tutorial":
             self.setup_lesson()
@@ -220,6 +248,9 @@ class Run:
 
     def release(self):
         self.positions.clear()
+        # Allow a fresh mouse stroke to use the reward.
+        if self.elapsed < self.boost_until:
+            return
         self.combo = 0
         self.last_slice = None
 
@@ -230,10 +261,14 @@ class Run:
         for fruit in self.fruits:
             # In the fruit's frame of reference both endpoints move.
             x, y = self.positions.get(fruit, (fruit.x, fruit.y))
-            contact = hit_position(
-                (start[0] - x, start[1] - y),
-                (end[0] - fruit.x, end[1] - fruit.y), 0, 0, fruit.radius
+            scale = fruit.radius / 100
+            contacts = (
+                hit_position((start[0]-x, start[1]-y),
+                             (end[0]-fruit.x, end[1]-fruit.y),
+                             cx*scale, cy*scale, radius*scale)
+                for cx, cy, radius in SHAPES[fruit.kind]
             )
+            contact = min((t for t in contacts if t is not None), default=None)
             if contact is not None:
                 hits.append((contact, fruit))
         effects = []
@@ -246,12 +281,25 @@ class Run:
                 continue
             if self.last_slice is None or self.elapsed - self.last_slice > COMBO_WINDOW:
                 self.combo = 0
-            self.combo += 1
+            if fruit.kind == "Eggplant":
+                self.combo = max(1, self.combo) * 10
+                points = (self.score + 1) // 2
+                self.boost_until = self.elapsed + COMBO_WINDOW
+            else:
+                self.combo += 1
+                points = self.combo
+                self.pace = min(12, self.pace + 1)
             self.last_slice = self.elapsed
             self.best_combo = max(self.best_combo, self.combo)
-            self.score += self.combo
-            self.pace = min(12, self.pace + 1)
-            effects.append((fruit, self.combo))
+            self.score += points
+            effects.append((fruit, points))
+            if fruit.kind == "Eggplant":
+                self.reset_bonus()
+                continue
+            if (self.mode not in ("Strategy", "Tutorial") and
+                    self.score >= self.next_bonus and not self.bonus_live
+                    and self.warning_until is None):
+                self.warning_until = self.elapsed + WARNING_SECONDS
             if self.items.total() < self.capacity:
                 self.items[fruit.kind] += 1
             if self.mode == "Strategy" and self.items.total() == self.capacity:
@@ -276,6 +324,11 @@ class Run:
         self.items["Upgraded " + fruit] += 1
         return True
 
+    def reset_bonus(self):
+        # A multiplier must never trigger another warning by itself.
+        self.bonus_live = False
+        self.next_bonus = self.score + 50
+
     def advance(self, dt):
         if self.reason:
             return
@@ -286,9 +339,15 @@ class Run:
             self.elapsed = TRIAL_SECONDS
             self.reason = "Time up"
             return
-        if self.elapsed >= self.next_spawn:
+        if self.warning_until is not None and self.elapsed >= self.warning_until:
+            self.warning_until = None
+            self.bonus_live = True
+            self.fruits.append(Fruit("Eggplant", random.uniform(230, 730),
+                                     HEIGHT+44, random.uniform(-55, 55), -760, 33))
+            self.next_spawn = self.elapsed + 0.6
+        elif self.elapsed >= self.next_spawn:
             bombs = self.mode in ("Endless Royal", "Training", "Strategy") and self.elapsed >= 7
-            kind = "Bomb" if bombs and random.random() < 0.13 else random.choice(tuple(TYPES))
+            kind = "Bomb" if bombs and random.random() < 0.13 else random.choice(tuple(TYPES) if self.mode == "Strategy" else REGULAR)
             self.fruits.append(
                 Fruit(
                     kind,
@@ -311,7 +370,9 @@ class Run:
                 fruit.vx *= -1
             if fruit.y > HEIGHT + fruit.radius and fruit.vy > 0:
                 self.fruits.remove(fruit)
-                if fruit.kind != "Bomb":
+                if fruit.kind == "Eggplant":
+                    self.reset_bonus()
+                elif fruit.kind != "Bomb":
                     self.misses += 1
                     self.pace = max(0, self.pace - 3)
                 if self.mode in ("Endless Royal", "Strategy") and self.misses == 5:

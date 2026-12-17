@@ -21,9 +21,12 @@ from game import (
     INK,
     MUTED,
     TRIAL_SECONDS,
+    WARNING_SECONDS,
     COMBO_WINDOW,
 )
 from camera import Tracker
+from fruit_fx import sprite, burst
+from sounds import NOTES, synthesise
 
 ROOT = Path(__file__).resolve().parent
 PINK = "#ff8298"
@@ -49,27 +52,15 @@ def box(rect, color=PANEL, radius=12, width=0):
 def fruit(kind, x, y, r):
     x, y = round(x), round(y)
 
-    def dot(color, dx, dy, radius):
-        pg.draw.circle(canvas, color, (x + round(dx * r), y + round(dy * r)), round(radius * r))
-
-    dot("#071020", 0, 0.14, 1.04)
     if kind == "Bomb":
-        dot("#354361", 0, 0, 1)
-        dot("#101727", 0, 0, 0.86)
+        pg.draw.circle(canvas,"#354361",(x,y),r)
+        pg.draw.circle(canvas,"#101727",(x,y),round(.86*r))
         label("!", x, y, r * 2, PINK)
         return
-    dot({"Apple": "#be3558", "Kiwi": "#668336", "Mango": "#df772c"}[kind], 0, 0, 1)
-    dot(TYPES[kind], 0, -0.08, 0.9)
-    if kind == "Kiwi":
-        dot("#f6fcb9", 0, -0.08, 0.28)
-        for i in range(10):
-            dot(BG, 0.49 * math.cos(i * 0.628), -0.08 + 0.49 * math.sin(i * 0.628), 0.055)
-    else:
-        pg.draw.line(
-            canvas, "#9c713e", (x, y - r * 0.74), (x + r * 0.2, y - r * 1.25), max(3, r // 9)
-        )
-        dot("#5bd99d", 0.4, -1.04, 0.24)
-        dot("#fff0cc", -0.4, -0.45, 0.16)
+    if kind == "Eggplant":
+        pg.draw.circle(canvas, GOLD, (x,y), round(r*1.6), 2)
+    img = sprite(kind,r)
+    canvas.blit(img,img.get_rect(center=(x,y)))
 
 
 class Game:
@@ -87,6 +78,8 @@ class Game:
         self.previous = None
         self.trail = []
         self.effects = []
+        self.sounds = {}
+        self.sfx = "On"
         self.board_mode = MODES[0]
         self.user = None
 
@@ -115,7 +108,7 @@ class Game:
             self.category = self.controls
             self.best = [self.store.best(self.user, mode, self.controls) for mode in MODES[:2]]
         if page == "settings":
-            self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume]
+            self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume, self.sfx]
         if page == "check":
             self.camera = Tracker()
         if page == "board":
@@ -136,6 +129,7 @@ class Game:
                 self.message = issue.splitlines()[0]
                 return
             self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.store.preferences(name)
+            self.sfx = self.store.sound_setting(name)
         except sqlite3.Error:
             self.message = "Cannot open the local account. Check folder permissions."
             return
@@ -148,6 +142,13 @@ class Game:
         try:
             if pg.mixer.get_init():
                 pg.mixer.music.stop()
+            if getattr(self, "sfx", "Off") == "On" and self.volume:
+                if not pg.mixer.get_init():
+                    pg.mixer.init()
+                if not self.sounds:
+                    self.sounds = {key: synthesise(key) for key in NOTES}
+                for sound in self.sounds.values():
+                    sound.set_volume(self.volume / 100)
             if self.music != "Mute":
                 if not pg.mixer.get_init():
                     pg.mixer.init()
@@ -157,7 +158,12 @@ class Game:
         except (pg.error, OSError):
             self.message = "Audio unavailable. Check your sound output and music folder."
 
+    def cue(self, key):
+        if self.sfx == "On" and self.volume and key in self.sounds and pg.mixer.get_init():
+            self.sounds[key].play()
+
     def logout(self):
+        self.sfx = "Off"
         self.music = "Mute"
         self.audio()
         self.user = None
@@ -279,9 +285,10 @@ class Game:
             ("Strategy slots", 0, CAPACITIES),
             ("Music", 1, tuple(TRACKS)),
             ("Volume", 5, (0, 25, 50, 75, 100)),
+            ("Sound effects", 6, ("On", "Off")),
         ]
         for i, (title, index, values) in enumerate(rows):
-            y = 70 + i * 52
+            y = 64 + i * 49
             label(title, 72, y + 22, 28, INK, "midleft")
             w = 620 // len(values)
             for j, value in enumerate(values):
@@ -291,9 +298,9 @@ class Game:
                     lambda k=index, v=value: self.draft.__setitem__(k, v),
                     self.draft[index] == value,
                 )
-        label("Higher sensitivity needs less hand movement. Steady reduces jitter.", 480, 395, 22, MUTED)
-        self.button("Cancel", (220, 427, 248, 50), self.back)
-        self.button("Save", (488, 427, 248, 50), self.save_settings, True)
+        label("Higher sensitivity needs less hand movement. Steady reduces jitter.", 480, 417, 21, MUTED)
+        self.button("Cancel", (220, 438, 248, 50), self.back)
+        self.button("Save", (488, 438, 248, 50), self.save_settings, True)
 
     def save_settings(self):
         try:
@@ -301,7 +308,7 @@ class Game:
         except sqlite3.Error:
             self.message = "Could not save settings. Please retry."
             return
-        self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.draft
+        self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume, self.sfx = self.draft
         self.mouse_override = False
         self.back()
         self.audio()
@@ -335,8 +342,12 @@ class Game:
             if self.camera and math.dist(self.previous, point) < 4:
                 self.run.remember_positions()
                 return
+            warning = self.run.warning_until
             for item, score in self.run.slice(self.previous, point):
                 self.effects.append((self.run.elapsed, item, score))
+                self.cue(item.kind)
+            if warning is None and self.run.warning_until is not None:
+                self.cue("Warning")
         self.run.remember_positions()
         self.previous = point
         self.trail.append((self.run.elapsed, point))
@@ -473,21 +484,14 @@ class Game:
         run = self.run
         for item in run.fruits:
             fruit(item.kind, item.x, item.y, item.radius)
-        self.effects = [effect for effect in self.effects if run.elapsed - effect[0] < 0.45]
+        self.effects = [effect for effect in self.effects if run.elapsed - effect[0] < 0.55]
         for start, item, score in self.effects:
             age = run.elapsed - start
-            for i in range(8):
-                distance = 22 + age * 86
-                pg.draw.circle(
-                    canvas,
-                    TYPES[item.kind],
-                    (
-                        round(item.x + distance * math.cos(i * 0.785)),
-                        round(item.y + distance * math.sin(i * 0.785) + age * age * 130),
-                    ),
-                    max(1, round(6 - age * 12)),
-                )
-            label(f"+{score}", item.x, item.y - 80 * age, 34, GOLD)
+            burst(canvas, item, age)
+            text = f"+{score}"
+            if item.kind == "Eggplant":
+                text += "   COMBO x10!"
+            label(text, max(135,min(825,item.x)), max(96,item.y-42-80*age), 34, GOLD)
         self.trail = [(t, p) for t, p in self.trail if run.elapsed - t < 0.15]
         for (t, a), (_, b) in zip(self.trail, self.trail[1:]):
             pg.draw.line(canvas, ACCENT, a, b, max(1, round(9 - 52 * (run.elapsed - t))))
@@ -512,6 +516,13 @@ class Game:
         label(status, 646, 42, 25)
         self.button("Pause", (748, 19, 86, 46), lambda: self.go("pause"))
         self.button("Settings", (837, 19, 103, 46), lambda: self.go("settings"))
+        if run.warning_until is not None:
+            box((286,82,388,73), "#432477", 16)
+            fruit("Eggplant", 324, 119, 19)
+            label("EGGPLANT INCOMING!", 506, 106, 29, GOLD)
+            label("Score x1.5    /    Combo x10", 506, 132, 23)
+            width = round(330 * (run.warning_until-run.elapsed) / WARNING_SECONDS)
+            pg.draw.line(canvas, GOLD, (315,151),(315+width,151),3)
         if run.mode == "Tutorial":
             tips = [
                 (
