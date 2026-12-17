@@ -14,12 +14,15 @@ def closed_fist(hand):
 
 
 def gesture(hands):
-    """Reject cropped hands before coordinates can clamp to the screen edge."""
+    """Allow a clipped outer palm while keeping the fingertip in view."""
     if not hands:
         return None, False
     hand = hands[0]
-    if any(not (0 <= hand[i].x <= 1 and 0 <= hand[i].y <= 1)
-           for i in (5, 8, 9, 13, 17)):
+    def visible(i):
+        return 0 <= hand[i].x <= 1 and 0 <= hand[i].y <= 1
+
+    # The other fingers can leave view even when the index is fully visible.
+    if not visible(8) or not (visible(5) or visible(6)):
         return None, False
     return (hand[8].x, hand[8].y), closed_fist(hand)
 
