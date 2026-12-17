@@ -79,3 +79,11 @@ class TrackingTests(TestCase):
         g.run.fruits = [Fruit("Apple",480,270)]
         g.track_path((1.07,3,(.8,.5),None,False,((1.04,(.6,.5)),)),(767,270))
         self.assertEqual(g.run.score,0)
+
+    def test_aim_feedback(self):
+        g = self.game()
+        with patch("play.time.monotonic",return_value=1.05):
+            self.assertIn("Pointing",g.tracking_status(g.camera.sample))
+            self.assertIn("Fist",g.tracking_status((1,2,(.4,.4),None,True)))
+            self.assertIn("Hand lost",g.tracking_status((1,3,None,None,False)))
+            self.assertEqual(g.tracking_status((.2,1,(.4,.4),None,False)),"Camera delayed")

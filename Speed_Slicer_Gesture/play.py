@@ -368,9 +368,19 @@ class Game:
             return round(max(0, min(1, fraction)) * (size - 1))
         return map_axis(x, WIDTH), map_axis(y, HEIGHT)
 
+    def tracking_status(self, sample):
+        if not sample:
+            return "Waiting for camera"
+        age = max(0, time.monotonic() - sample[0])
+        if age > .3:
+            return "Camera delayed"
+        state = "Hand lost" if sample[2] is None else "Fist" if sample[4] else "Pointing"
+        return f"{state}   /   Frame age {round(age*1000)} ms"
+
     def check(self):
-        label("Check your aim", 480, 57, 48)
+        label("Check your aim", 480, 42, 48)
         sample = self.camera.sample
+        label(self.tracking_status(sample), 480, 82, 23, MUTED)
         point = self.camera_point(sample)
         box((70, 112, 336, 256))
         if sample:
@@ -564,7 +574,9 @@ class Game:
             return
         if self.camera and self.previous is None:
             hint = "Keep your fist closed to pause" if self.hold_kind == "fist" else "Show your hand to continue"
-            label(hint, 480, 155, 24, GOLD)
+            if self.hold_kind == "lost" and self.camera.sample and time.monotonic() - self.camera.sample[0] > .3:
+                hint = "Camera delayed"
+            label(hint, 480, 172, 24, GOLD)
         if run.mode != "Strategy":
             return
         label("Press 1, 2 or 3 to merge three matching fruit", 480, 459, 21, MUTED)
