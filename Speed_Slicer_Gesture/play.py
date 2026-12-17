@@ -399,6 +399,7 @@ class Game:
             self.gesture_pause = False
             self.hold_time = 0
             self.hold_kind = None
+            self.hold_id = None
             self.page = "play"
             self.buttons.clear()
             self.last_sample = None
@@ -415,7 +416,9 @@ class Game:
                 self.message = error
                 return
             kind = "lost" if point is None else "fist" if sample[4] else "point"
-            if kind != self.hold_kind:
+            hold_id = (kind, sample[1] if point is not None else None)
+            if hold_id != self.hold_id:
+                self.hold_id = hold_id
                 self.hold_kind = kind
                 self.hold_time = 0
             self.hold_time += dt
