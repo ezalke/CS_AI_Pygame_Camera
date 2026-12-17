@@ -1,0 +1,13 @@
+Open this folder in VS Code. Open Speed_Slicer.py and choose Run Python File.
+Or choose Terminal > New Terminal and enter
+python3 Speed_Slicer.py
+
+First launch needs internet to install packages in .venv. Use Python 3.12
+on an Apple silicon Mac. If Python is missing, install it from python.org.
+Keep all files together. To reuse a previous account, copy the old scores.db
+into this folder before first launch.
+
+Register or log in, then choose Settings > Webcam > Save > Tutorial.
+Allow camera access. Move your index finger and click Start when the dot moves.
+Esc pauses. Press 1, 2 or 3 to merge matching fruit.
+The camera runs locally using the bundled Google MediaPipe Hand Landmarker.
