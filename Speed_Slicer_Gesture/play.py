@@ -331,9 +331,11 @@ class Game:
     def swipe(self, point):
         if self.previous is not None:
             if self.camera and math.dist(self.previous, point) < 4:
+                self.run.remember_positions()
                 return
             for item, score in self.run.slice(self.previous, point):
                 self.effects.append((self.run.elapsed, item, score))
+        self.run.remember_positions()
         self.previous = point
         self.trail.append((self.run.elapsed, point))
 

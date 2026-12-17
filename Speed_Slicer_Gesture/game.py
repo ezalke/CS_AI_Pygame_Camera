@@ -196,6 +196,7 @@ class Run:
         self.next_spawn = 0.25
         self.last_slice = None
         self.reason = None
+        self.positions = {}
         self.lesson = 0
         if mode == "Tutorial":
             self.setup_lesson()
@@ -210,7 +211,11 @@ class Run:
             )
         ]
 
+    def remember_positions(self):
+        self.positions = {f: (f.x, f.y) for f in self.fruits}
+
     def release(self):
+        self.positions.clear()
         self.combo = 0
         self.last_slice = None
 
@@ -219,7 +224,12 @@ class Run:
             return []
         hits = []
         for fruit in self.fruits:
-            contact = hit_position(start, end, fruit.x, fruit.y, fruit.radius)
+            # In the fruit's frame of reference both endpoints move.
+            x, y = self.positions.get(fruit, (fruit.x, fruit.y))
+            contact = hit_position(
+                (start[0] - x, start[1] - y),
+                (end[0] - fruit.x, end[1] - fruit.y), 0, 0, fruit.radius
+            )
             if contact is not None:
                 hits.append((contact, fruit))
         effects = []
