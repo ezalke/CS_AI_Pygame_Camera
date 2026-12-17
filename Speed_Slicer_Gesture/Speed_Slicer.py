@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 ENV = ROOT / ".venv"
-PYTHON = ENV / "bin" / "python"
+PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def find_python():
@@ -21,7 +21,7 @@ def find_python():
     for path in candidates:
         if path and os.access(path, os.X_OK) and subprocess.call([path, "-c", check]) == 0:
             return path
-    sys.exit("Install Python 3.12 from python.org for macOS, then run Speed_Slicer.py again.")
+    sys.exit("Install Python 3.12 from python.org for your operating system, then run Speed_Slicer.py again.")
 
 
 def main():
@@ -40,7 +40,8 @@ def main():
             print("Camera setup failed. Mouse play is available. Run again to retry.", flush=True)
         else:
             marker.write_text(requirements)
-    os.execv(str(PYTHON), [str(PYTHON), str(ROOT / "play.py")])
+    # subprocess quotes Windows paths containing spaces and propagates exit status.
+    sys.exit(subprocess.call([str(PYTHON), str(ROOT / "play.py")]))
 
 
 if __name__ == "__main__":
