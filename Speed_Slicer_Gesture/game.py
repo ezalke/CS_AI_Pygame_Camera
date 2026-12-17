@@ -34,9 +34,13 @@ SHAPES = {
                    (0,6,76),(0,31,63),(0,58,46),(0,80,30)),
     "Eggplant": ((-37,53,73),(-19,41,73),(5,24,64),(23,1,55),
                  (34,-24,47),(38,-52,41),(38,-73,36)),
+    "Orange": ((0,0,95),),
+    "Pear": ((0,39,83),(0,7,69),(0,-30,53),(0,-65,44)),
+    "Watermelon": ((-34,0,81),(34,0,81),(0,0,86)),
+    "Pineapple": ((0,46,79),(0,8,82),(0,-26,73)),
     "Bomb": ((0,0,100),),
 }
-REGULAR = (*TYPES, "Strawberry")
+REGULAR = (*TYPES, "Strawberry", "Orange", "Pear", "Watermelon", "Pineapple")
 BONUS_INTERVAL = 20
 WARNING_SECONDS = 2.0
 BG, PANEL, INK, MUTED, ACCENT = "#0b1423", "#18283c", "#f5f8ff", "#bacbe2", "#71f0cf"

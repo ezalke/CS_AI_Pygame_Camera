@@ -10,6 +10,10 @@ PALETTE = {
     "Kiwi": ("#986039","#b58049","#b2e643","#d6ff83"),
     "Mango": ("#e76b18","#ffb51c","#ffe16a","#ffae1c"),
     "Strawberry": ("#ac1848","#fa3854","#ffadb2","#ff597f"),
+    "Orange": ("#d85709","#ff9224","#ffdb84","#ffbd4e"),
+    "Pear": ("#71a12e","#c8e552","#fff6ce","#d9f683"),
+    "Watermelon": ("#12674c","#35bf70","#ff4d66","#ff8294"),
+    "Pineapple": ("#bf6d13","#f4ad26","#ffec83","#ffe176"),
     "Eggplant": ("#502488","#9349de","#fff4cf","#cb92ff"),
 }
 
@@ -42,6 +46,17 @@ def sprite(kind, radius, cut=False):
             for i in range(16):
                 a = i * math.pi / 8
                 ellipse("#30441b",round(43*math.cos(a)),round(58*math.sin(a)),8,16,90-math.degrees(a))
+        elif kind == "Orange":
+            for i in range(8):
+                a = i * math.pi / 4
+                poly("#ff851b", [(round(d*math.cos(t)),round(d*math.sin(t)))
+                      for t,d in [(a,13),(a-.34,69),(a,74),(a+.34,69)]])
+        elif kind == "Pineapple":
+            dot("#f2b631",0,12,30)
+            dot("#ffe55a",0,12,21)
+        elif kind == "Watermelon":
+            for x,y in ((-62,4),(-32,-36),(-24,35),(26,-28),(51,23),(72,-8)):
+                ellipse("#471837",x,y,11,21,25)
         elif kind == "Mango":
             ellipse("#ffa922",0,2,60,146,26)
         elif kind == "Strawberry":
@@ -49,6 +64,35 @@ def sprite(kind, radius, cut=False):
         else:
             for x,y in ((-31,28),(-14,46),(20,11),(9,33)):
                 ellipse("#773c27" if kind == "Apple" else "#bd955e",x,y,10,19,28)
+    elif kind == "Orange":
+        for i in range(24):
+            a = i * 2.4
+            d = math.sqrt(i)*17
+            dot("#eb7116",round(d*math.cos(a)),round(d*math.sin(a)),4)
+        ellipse("#48ac52",31,-92,78,31,-15)
+        ellipse("#ffd38b",-45,-45,47,18,47)
+    elif kind == "Pear":
+        poly("#8b562a",[(-10,-89),(2,-134),(18,-148),(24,-134),(6,-90)])
+        ellipse("#36a658",-26,-114,67,25,-32)
+        ellipse("#effda6",-44,14,21,54,-24)
+        for x,y in ((31,79),(50,57),(42,42),(18,64),(-18,96)):
+            dot("#95b333",x,y,4)
+    elif kind == "Watermelon":
+        for x in (-67,-25,25,67):
+            h = 70 if abs(x)>40 else 82
+            bend = 19 if x>0 else -19
+            poly("#157a4b",[(x,-h),(x+bend,-32),(x+bend+6,16),
+                            (x,h),(x+bend-18,20),(x+bend-22,-20)])
+        ellipse("#88efa5",-56,-43,54,15,28)
+    elif kind == "Pineapple":
+        for y in range(-56,97,32):
+            for x in range(-60+(y//32%2)*20,61,40):
+                if abs(x)>40 and (y< -25 or y>70):
+                    continue
+                poly("#cf7716",[(x-17,y-6),(x,y+5),(x+17,y-6),(x,y+15)])
+                dot("#ffe16a",x,y-4,5)
+        for dx,dy in ((-84,-130),(83,-135),(-47,-168),(48,-165),(0,-188)):
+            poly("#299456" if dx else "#72d645",[(0,-66),(dx//2-20,-111),(dx,dy),(dx//2+20,-109)])
     elif kind == "Eggplant":
         poly("#48ba70",[(5,-99),(25,-115),(56,-113),(81,-84),(64,-57),(47,-84),(23,-53),(21,-82),(-3,-70)])
         poly("#89df68",[(28,-99),(35,-131),(59,-147),(74,-137),(52,-121),(47,-96)])
