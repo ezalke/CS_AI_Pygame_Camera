@@ -26,6 +26,7 @@ from game import (
 )
 from camera import Tracker
 from fruit_fx import sprite, burst
+from sounds import NOTES, synthesise
 
 ROOT = Path(__file__).resolve().parent
 PINK = "#ff8298"
@@ -77,6 +78,8 @@ class Game:
         self.previous = None
         self.trail = []
         self.effects = []
+        self.sounds = {}
+        self.sfx = "On"
         self.board_mode = MODES[0]
         self.user = None
 
@@ -105,7 +108,7 @@ class Game:
             self.category = self.controls
             self.best = [self.store.best(self.user, mode, self.controls) for mode in MODES[:2]]
         if page == "settings":
-            self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume]
+            self.draft = [self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume, self.sfx]
         if page == "check":
             self.camera = Tracker()
         if page == "board":
@@ -126,6 +129,7 @@ class Game:
                 self.message = issue.splitlines()[0]
                 return
             self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.store.preferences(name)
+            self.sfx = self.store.sound_setting(name)
         except sqlite3.Error:
             self.message = "Cannot open the local account. Check folder permissions."
             return
@@ -138,6 +142,13 @@ class Game:
         try:
             if pg.mixer.get_init():
                 pg.mixer.music.stop()
+            if getattr(self, "sfx", "Off") == "On" and self.volume:
+                if not pg.mixer.get_init():
+                    pg.mixer.init()
+                if not self.sounds:
+                    self.sounds = {key: synthesise(key) for key in NOTES}
+                for sound in self.sounds.values():
+                    sound.set_volume(self.volume / 100)
             if self.music != "Mute":
                 if not pg.mixer.get_init():
                     pg.mixer.init()
@@ -147,7 +158,12 @@ class Game:
         except (pg.error, OSError):
             self.message = "Audio unavailable. Check your sound output and music folder."
 
+    def cue(self, key):
+        if self.sfx == "On" and self.volume and key in self.sounds and pg.mixer.get_init():
+            self.sounds[key].play()
+
     def logout(self):
+        self.sfx = "Off"
         self.music = "Mute"
         self.audio()
         self.user = None
@@ -269,9 +285,10 @@ class Game:
             ("Strategy slots", 0, CAPACITIES),
             ("Music", 1, tuple(TRACKS)),
             ("Volume", 5, (0, 25, 50, 75, 100)),
+            ("Sound effects", 6, ("On", "Off")),
         ]
         for i, (title, index, values) in enumerate(rows):
-            y = 70 + i * 52
+            y = 64 + i * 49
             label(title, 72, y + 22, 28, INK, "midleft")
             w = 620 // len(values)
             for j, value in enumerate(values):
@@ -281,9 +298,9 @@ class Game:
                     lambda k=index, v=value: self.draft.__setitem__(k, v),
                     self.draft[index] == value,
                 )
-        label("Higher sensitivity needs less hand movement. Steady reduces jitter.", 480, 395, 22, MUTED)
-        self.button("Cancel", (220, 427, 248, 50), self.back)
-        self.button("Save", (488, 427, 248, 50), self.save_settings, True)
+        label("Higher sensitivity needs less hand movement. Steady reduces jitter.", 480, 417, 21, MUTED)
+        self.button("Cancel", (220, 438, 248, 50), self.back)
+        self.button("Save", (488, 438, 248, 50), self.save_settings, True)
 
     def save_settings(self):
         try:
@@ -291,7 +308,7 @@ class Game:
         except sqlite3.Error:
             self.message = "Could not save settings. Please retry."
             return
-        self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume = self.draft
+        self.capacity, self.music, self.controls, self.reach, self.smoothing, self.volume, self.sfx = self.draft
         self.mouse_override = False
         self.back()
         self.audio()
@@ -325,8 +342,12 @@ class Game:
             if self.camera and math.dist(self.previous, point) < 4:
                 self.run.remember_positions()
                 return
+            warning = self.run.warning_until
             for item, score in self.run.slice(self.previous, point):
                 self.effects.append((self.run.elapsed, item, score))
+                self.cue(item.kind)
+            if warning is None and self.run.warning_until is not None:
+                self.cue("Warning")
         self.run.remember_positions()
         self.previous = point
         self.trail.append((self.run.elapsed, point))

@@ -92,6 +92,8 @@ class Store:
             if "controls" not in columns:
                 self.db.execute("ALTER TABLE runs ADD COLUMN controls TEXT NOT NULL DEFAULT 'Legacy'")
             fields = {row[1] for row in self.db.execute("PRAGMA table_info(preferences)")}
+            if "sfx" not in fields:
+                self.db.execute("ALTER TABLE preferences ADD COLUMN sfx TEXT NOT NULL DEFAULT 'On'")
             if "volume" not in fields:
                 self.db.execute("ALTER TABLE preferences ADD COLUMN volume INTEGER NOT NULL DEFAULT 100")
             if "controls" not in fields:
@@ -109,7 +111,13 @@ class Store:
         ).fetchone()
         return row or (CAPACITY, "Mute", "Mouse", "Standard", "Balanced", 100)
 
-    def set_preferences(self, name, capacity, music, controls, reach, smoothing, volume=100):
+    def sound_setting(self, name):
+        row = self.db.execute("SELECT sfx FROM preferences WHERE name = ?", (name,)).fetchone()
+        return row[0] if row else "On"
+
+    def set_preferences(self, name, capacity, music, controls, reach, smoothing, volume=100, sfx="On"):
+        if sfx not in ("On", "Off"):
+            raise ValueError("Invalid sound setting")
         if volume not in (0, 25, 50, 75, 100):
             raise ValueError("Invalid volume")
         if capacity not in CAPACITIES or music not in TRACKS or controls not in ("Mouse", "Webcam"):
@@ -117,11 +125,11 @@ class Store:
         with self.db:
             self.db.execute(
                 """
-                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing, volume) VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO preferences (name, capacity, music, controls, reach, smoothing, volume, sfx) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET capacity = excluded.capacity, music = excluded.music, controls = excluded.controls,
-                reach = excluded.reach, smoothing = excluded.smoothing, volume = excluded.volume
+                reach = excluded.reach, smoothing = excluded.smoothing, volume = excluded.volume, sfx = excluded.sfx
             """,
-                (name, capacity, music, controls, reach, smoothing, volume),
+                (name, capacity, music, controls, reach, smoothing, volume, sfx),
             )
 
     def register(self, name, password):
