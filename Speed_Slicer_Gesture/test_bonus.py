@@ -3,7 +3,7 @@ import unittest
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame as pg
-from game import Run, Store, Fruit, HEIGHT
+from game import Run, Store, Fruit, HEIGHT, REGULAR
 from fruit_fx import sprite, burst, PALETTE
 from sounds import NOTES, synthesise
 
@@ -94,6 +94,13 @@ class BonusTests(unittest.TestCase):
 
     def test_sounds_and_visuals(self):
         pg.mixer.init()
+        self.assertEqual(len(REGULAR),8)
+        self.assertEqual(set(REGULAR),set(PALETTE)-{"Eggplant"})
+        self.assertEqual(len({synthesise(k).get_raw() for k in REGULAR}),8)
+        for key in REGULAR:
+            r = Run("Training")
+            r.fruits = [Fruit(key,200,200)]
+            self.assertEqual(len(r.slice((100,200),(300,200))),1)
         for key in NOTES:
             self.assertGreater(synthesise(key).get_length(), .08)
         screen = pg.Surface((300,300))

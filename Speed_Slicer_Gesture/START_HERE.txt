@@ -28,12 +28,14 @@ Leaderboards show Mouse, Webcam, Mixed (changed controls during a run)
 and Legacy (earlier versions with unknown input and different rules).
 
 Fruit and sound update
-In Training, Endless Royal and Time Trial, earn 50 points to trigger a
-two-second warning. Slice the gold-ringed eggplant for 1.5 times your total
+In Training, Endless Royal and Time Trial, slice 20 regular fruit to trigger a
+two-second warning. Each fruit counts once, even in a combo. Slice the gold-ringed eggplant for 1.5 times your total
 score (half points round up) and 10 times your current combo (minimum 10).
 Cut another fruit within one second to continue the boosted combo.
-Missing the eggplant costs no life. Earn another 50 points after the bonus
-leaves play to trigger the next warning. Strategy keeps its three merge types.
+Collecting it clears all misses. Missing it costs no life.
+Warnings occur at 20, 40, 60 and so on. Fruit sliced during the warning
+and flight count towards the next bonus. The eggplant itself does not.
+Eight regular fruit each have their own sound. Strategy keeps its three merge types.
 
 Music can stay muted while fruit sounds play. Settings > Sound effects
 switches pops and chimes on or off. Volume controls both effects and music.
