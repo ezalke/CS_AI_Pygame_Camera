@@ -22,6 +22,7 @@ from game import (
     MUTED,
     TRIAL_SECONDS,
     WARNING_SECONDS,
+    BONUS_INTERVAL,
     COMBO_WINDOW,
 )
 from camera import Tracker
@@ -513,14 +514,19 @@ class Game:
         )
         if run.mode == "Endless Royal":
             status += " / 5"
-        label(status, 646, 42, 25)
+        if run.mode in ("Endless Royal", "Time Trial", "Training"):
+            label(status, 646, 32, 24)
+            progress = run.slices % BONUS_INTERVAL
+            label(f"Eggplant   {progress}/{BONUS_INTERVAL}", 646, 54, 20, "#dfb7ff")
+        else:
+            label(status, 646, 42, 25)
         self.button("Pause", (748, 19, 86, 46), lambda: self.go("pause"))
         self.button("Settings", (837, 19, 103, 46), lambda: self.go("settings"))
         if run.warning_until is not None:
             box((286,82,388,73), "#432477", 16)
             fruit("Eggplant", 324, 119, 19)
             label("EGGPLANT INCOMING!", 506, 106, 29, GOLD)
-            label("Score x1.5    /    Combo x10", 506, 132, 23)
+            label("Score x1.5   /   Combo x10   /   Reset misses", 506, 132, 18)
             width = round(330 * (run.warning_until-run.elapsed) / WARNING_SECONDS)
             pg.draw.line(canvas, GOLD, (315,151),(315+width,151),3)
         if run.mode == "Tutorial":

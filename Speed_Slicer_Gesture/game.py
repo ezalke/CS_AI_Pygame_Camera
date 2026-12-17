@@ -37,6 +37,7 @@ SHAPES = {
     "Bomb": ((0,0,100),),
 }
 REGULAR = (*TYPES, "Strawberry")
+BONUS_INTERVAL = 20
 WARNING_SECONDS = 2.0
 BG, PANEL, INK, MUTED, ACCENT = "#0b1423", "#18283c", "#f5f8ff", "#bacbe2", "#71f0cf"
 
@@ -225,7 +226,8 @@ class Run:
         self.last_slice = None
         self.reason = None
         self.positions = {}
-        self.next_bonus = 50
+        self.slices = 0
+        self.next_bonus = BONUS_INTERVAL
         self.warning_until = None
         self.bonus_live = False
         self.boost_until = 0
@@ -282,6 +284,7 @@ class Run:
             if self.last_slice is None or self.elapsed - self.last_slice > COMBO_WINDOW:
                 self.combo = 0
             if fruit.kind == "Eggplant":
+                self.misses = 0
                 self.combo = max(1, self.combo) * 10
                 points = (self.score + 1) // 2
                 self.boost_until = self.elapsed + COMBO_WINDOW
@@ -294,12 +297,10 @@ class Run:
             self.score += points
             effects.append((fruit, points))
             if fruit.kind == "Eggplant":
-                self.reset_bonus()
+                self.bonus_live = False
                 continue
-            if (self.mode not in ("Strategy", "Tutorial") and
-                    self.score >= self.next_bonus and not self.bonus_live
-                    and self.warning_until is None):
-                self.warning_until = self.elapsed + WARNING_SECONDS
+            self.slices += 1
+            self.check_bonus()
             if self.items.total() < self.capacity:
                 self.items[fruit.kind] += 1
             if self.mode == "Strategy" and self.items.total() == self.capacity:
@@ -324,10 +325,13 @@ class Run:
         self.items["Upgraded " + fruit] += 1
         return True
 
-    def reset_bonus(self):
-        # A multiplier must never trigger another warning by itself.
-        self.bonus_live = False
-        self.next_bonus = self.score + 50
+    def check_bonus(self):
+        # Keep counting during the warning and flight, including multi-fruit swipes.
+        if (self.mode not in ("Strategy", "Tutorial")
+                and self.slices >= self.next_bonus
+                and not self.bonus_live and self.warning_until is None):
+            self.next_bonus += BONUS_INTERVAL
+            self.warning_until = self.elapsed + WARNING_SECONDS
 
     def advance(self, dt):
         if self.reason:
@@ -339,6 +343,8 @@ class Run:
             self.elapsed = TRIAL_SECONDS
             self.reason = "Time up"
             return
+        self.check_bonus()
+        moving = self.fruits[:]  # Newly launched fruit start moving next frame.
         if self.warning_until is not None and self.elapsed >= self.warning_until:
             self.warning_until = None
             self.bonus_live = True
@@ -360,7 +366,7 @@ class Run:
             self.next_spawn = self.elapsed + (
                 1.0 if self.mode == "Training" else max(0.38, 0.96 - self.elapsed * 0.004 - self.pace * 0.027)
             )
-        for fruit in self.fruits[:]:
+        for fruit in moving:
             # Integrate constant gravity over the frame interval.
             fruit.x += fruit.vx * dt
             fruit.y += (fruit.vy + 390 * dt) * dt
@@ -371,7 +377,7 @@ class Run:
             if fruit.y > HEIGHT + fruit.radius and fruit.vy > 0:
                 self.fruits.remove(fruit)
                 if fruit.kind == "Eggplant":
-                    self.reset_bonus()
+                    self.bonus_live = False
                 elif fruit.kind != "Bomb":
                     self.misses += 1
                     self.pace = max(0, self.pace - 3)
